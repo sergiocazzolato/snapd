@@ -1,0 +1,6 @@
+#!/bin/sh
+# Writes some data so the data loss during the failed remove is visible.
+echo "rollback-repro daemon: revision $SNAP_REVISION, SNAP_DATA=$SNAP_DATA"
+date > "$SNAP_DATA/daemon-started"
+date > "$SNAP_COMMON/daemon-started"
+while true; do sleep 3600; done

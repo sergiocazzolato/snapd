@@ -1,0 +1,12 @@
+name: rollback-repro
+version: '1'
+summary: snapd rollback bug reproducer - good revision
+description: |
+  Revision 1. Healthy daemon and configure hook. Install this first.
+architectures: [all]
+confinement: strict
+grade: devel
+apps:
+  daemon:
+    command: bin/daemon
+    daemon: simple

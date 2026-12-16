@@ -1,0 +1,4 @@
+#!/bin/sh
+echo "rollback-repro configure hook: revision $SNAP_REVISION OK"
+date > "$SNAP_DATA/configured"
+exit 0

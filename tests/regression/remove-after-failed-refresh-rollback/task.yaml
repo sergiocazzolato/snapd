@@ -1,0 +1,71 @@
+summary: Remove a snap left inactive by a failed refresh rollback
+
+details: |
+    A configure hook fails the refresh and injects a run-inhibit fault.
+    Rollback recreates the old revision's current symlinks, but fails to
+    activate it. After restarting snapd and clearing the injected fault,
+    removing the inactive snap must also remove its stale data symlink
+    instead of failing with "directory not empty" (LP: #2009617).
+
+systems: [ubuntu-core-16*]
+
+environment:
+    INHIBIT_LOCK: /var/lib/snapd/inhibit/rollback-repro.lock
+    SNAP_DATA_DIR: /var/snap/rollback-repro
+
+prepare: |
+    snap pack --filename=rollback-repro_1_all.snap rev1
+    snap pack --filename=rollback-repro_2_all.snap rev2
+
+restore: |
+    if [ -d "$INHIBIT_LOCK" ]; then
+        rmdir "$INHIBIT_LOCK"
+    fi
+    if snap list rollback-repro; then
+        # Recover even on versions that cannot remove the stale symlink.
+        if [ -L "$SNAP_DATA_DIR/current" ]; then
+            rm "$SNAP_DATA_DIR/current"
+        fi
+        snap remove --purge rollback-repro
+    fi
+    snap_mount="$(os.paths snap-mount-dir)/rollback-repro"
+    if [ -L "$snap_mount/current" ]; then
+        rm "$snap_mount/current"
+        rmdir "$snap_mount"
+    fi
+    rm -f rollback-repro_1_all.snap rollback-repro_2_all.snap refresh.log remove.log remove-again.log
+
+execute: |
+    snap_mount="$(os.paths snap-mount-dir)/rollback-repro"
+    echo "Install the healthy strict revision"
+    snap install --dangerous ./rollback-repro_1_all.snap
+    test -f "$SNAP_DATA_DIR/x1/configured"
+    retry -n 10 --wait 1 test -f "$SNAP_DATA_DIR/common/daemon-started"
+
+    echo "Install the devmode revision and trigger the rollback fault"
+    not snap install --dangerous --devmode ./rollback-repro_2_all.snap > refresh.log 2>&1
+    MATCH 'failing on purpose' refresh.log
+    test -d "$INHIBIT_LOCK"
+    snap list --all rollback-repro | MATCH '^rollback-repro +1 +x1 .*disabled'
+    test "$(readlink "$snap_mount/current")" = x1
+    test "$(readlink "$SNAP_DATA_DIR/current")" = x1
+
+    echo "Restart snapd with the fault still in place"
+    systemctl restart snapd.service
+    snap list --all rollback-repro | MATCH '^rollback-repro +1 +x1 .*disabled'
+
+    echo "Clear the fault and attempt removal twice"
+    rmdir "$INHIBIT_LOCK"
+    test "$(readlink "$SNAP_DATA_DIR/current")" = x1
+    first_status=0
+    snap remove --purge rollback-repro > remove.log 2>&1 || first_status=$?
+    second_status=0
+    snap remove --purge rollback-repro > remove-again.log 2>&1 || second_status=$?
+    cat remove.log remove-again.log
+    if [ "$first_status" -ne 0 ] || [ "$second_status" -ne 0 ]; then
+        echo "Expected both purge attempts to succeed; exit statuses: $first_status, $second_status" >&2
+        exit 1
+    fi
+    MATCH 'snap "rollback-repro" is not installed' remove-again.log
+    not snap list rollback-repro 2>&1 | MATCH 'no matching snaps installed'
+    test ! -e "$SNAP_DATA_DIR"

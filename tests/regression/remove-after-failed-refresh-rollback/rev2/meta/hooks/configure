@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs after link-snap of this revision, so its failure rolls back the refresh.
+#
+# Fault injection: replace the run-inhibit hint file with a directory. During
+# the rollback, undoUnlinkCurrentSnap -> backend.LinkSnap(old revision) creates
+# the "current" symlinks and then fails in runinhibit.Unlock() with EISDIR.
+# LinkSnap's deferred cleanup removes the wrappers but not the symlinks, and
+# the snap state is left Active=false (set by undoLinkSnap).
+#
+# Requires devmode so the hook may write to /var/lib/snapd/inhibit.
+HINT="/var/lib/snapd/inhibit/${SNAP_INSTANCE_NAME}.lock"
+echo "rollback-repro configure hook: revision $SNAP_REVISION - injecting fault at $HINT"
+rm -f "$HINT"
+if ! mkdir -p "$HINT"; then
+    echo "rollback-repro: could not create $HINT (not in devmode?) - rollback will be clean"
+fi
+echo "rollback-repro configure hook: failing on purpose"
+exit 1

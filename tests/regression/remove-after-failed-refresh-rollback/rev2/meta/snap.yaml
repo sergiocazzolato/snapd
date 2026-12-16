@@ -1,0 +1,12 @@
+name: rollback-repro
+version: '2'
+summary: snapd rollback bug reproducer - broken revision
+description: |
+  Revision 2. Configure hook injects a runinhibit fault and fails. Install over revision 1 with --devmode.
+architectures: [all]
+confinement: devmode
+grade: devel
+apps:
+  daemon:
+    command: bin/daemon
+    daemon: simple
